@@ -166,6 +166,72 @@ def query(query: str, limit: int, min_rating: Optional[float]):
 
 
 @cli.command()
+@click.option("--limit", default=20, help="Number of papers to show")
+@click.option("--status", type=str, help="Filter by status (new, read, learning, etc)")
+@click.option("--min-rating", type=float, help="Minimum rating filter")
+def papers(limit: int, status: Optional[str], min_rating: Optional[float]):
+    """List all collected papers."""
+    db = get_db()
+
+    papers = db.get_papers(limit=limit * 2)
+
+    if status:
+        papers = [p for p in papers if p.status == status]
+    if min_rating:
+        papers = [p for p in papers if p.rating >= min_rating]
+
+    papers = papers[:limit]
+
+    if not papers:
+        console.print("[yellow]No papers found[/yellow]")
+        return
+
+    table = Table(title=f"Papers ({len(papers)} shown)", show_header=True)
+    table.add_column("ID", style="dim", width=4)
+    table.add_column("Title", style="cyan")
+    table.add_column("Rating", style="green")
+    table.add_column("Status", style="yellow")
+
+    for p in papers:
+        rating_str = f"★{p.rating:.1f}" if p.rating > 0 else "-"
+        title = p.title[:50] + "..." if len(p.title) > 50 else p.title
+        table.add_row(str(p.id), title, rating_str, p.status)
+
+    console.print(table)
+    console.print("\n[dim]To rate: research-observatory rate <ID> <1-5> --notes '...'[/dim]")
+
+
+@cli.command()
+@click.argument("paper_id", type=int)
+def show(paper_id: int):
+    """Show full details of a paper."""
+    db = get_db()
+    papers = db.get_papers(limit=1000)
+    paper = next((p for p in papers if p.id == paper_id), None)
+
+    if not paper:
+        console.print(f"[red]Paper {paper_id} not found[/red]")
+        sys.exit(1)
+
+    console.print(f"\n[bold cyan]{paper.title}[/bold cyan]\n")
+    console.print(f"[dim]ID: {paper.id} | Rating: {paper.rating:.1f}★ | Status: {paper.status}[/dim]")
+    console.print(f"[dim]URL: {paper.url}[/dim]\n")
+
+    if paper.authors:
+        console.print(f"[yellow]Authors:[/yellow] {paper.authors}\n")
+
+    if paper.abstract:
+        console.print(f"[yellow]Abstract:[/yellow]")
+        console.print(f"  {paper.abstract[:500]}...")
+        console.print()
+
+    if paper.notes:
+        console.print(f"[green]Your notes:[/green] {paper.notes}")
+
+    console.print(f"\n[dim]To rate: research-observatory rate {paper_id} 5 --notes 'key for my research' --status learn[/dim]")
+
+
+@cli.command()
 @click.argument("paper_id", type=int)
 @click.argument("rating", type=int)
 @click.option("--notes", help="Notes about why you rated this paper")
@@ -351,7 +417,12 @@ def optimize():
     llm = get_llm()
     config = load_config()
 
-    optimizer = SelfImprovementOptimizer(db, llm, config.__dict__)
+    # Convert to dict for optimizer
+    config_dict = {
+        "self_improvement": config.self_improvement.model_dump(),
+        "llm": config.llm.model_dump()
+    }
+    optimizer = SelfImprovementOptimizer(db, llm, config_dict)
 
     async def run():
         suggestions = await optimizer.analyze_and_suggest()

@@ -167,11 +167,11 @@ llm:
   provider: "ollama"
   ollama:
     base_url: "http://localhost:11434"
-    default_model: "qwen2.5:14b"
+    default_model: "qwen2.5-coder-fast:latest"
     models:
-      - "qwen2.5:14b"
-      - "mistral:7b"
-      - "llama3.3:70b-instruct-q4_K_M"
+      - "qwen2.5-coder-fast:latest"
+      - "devstral-fast:latest"
+      - "qwq:32b"
     timeout: 120
 
   # Fallback: Claude API

@@ -34,7 +34,9 @@ class LLMConfig(BaseModel):
     """LLM provider configuration."""
     provider: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
-    ollama_default_model: str = "qwen2.5:14b"
+    ollama_default_model: str = "qwen2.5-coder-fast:latest"
+    ollama_models: list[str] = ["qwen2.5-coder-fast:latest", "devstral-fast:latest", "qwq:32b"]
+    ollama_timeout: int = 120
     claude_enabled: bool = True
     claude_model: str = "claude-sonnet-4-20250514"
     quality_threshold: float = 0.30

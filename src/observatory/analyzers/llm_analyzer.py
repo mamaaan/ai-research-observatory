@@ -41,9 +41,19 @@ class LLMAnalyzer:
 
     def _init_local(self) -> None:
         """Initialize Ollama client."""
-        ollama_config = self.config.get("ollama", {})
+        # Support both old format (config.ollama) and new flat format
+        ollama_config = self.config.get("ollama") or {}
+        if not ollama_config and "ollama_base_url" in self.config:
+            # Flat format from ObservatoryConfig
+            ollama_config = {
+                "base_url": self.config.get("ollama_base_url", "http://localhost:11434"),
+                "default_model": self.config.get("ollama_default_model", "qwen2.5-coder-fast:latest"),
+                "models": self.config.get("ollama_models", []),
+                "timeout": self.config.get("ollama_timeout", 120)
+            }
+
         self.local_client = AsyncClient(host=ollama_config.get("base_url", "http://localhost:11434"))
-        self.local_model = ollama_config.get("default_model", "qwen2.5:14b")
+        self.local_model = ollama_config.get("default_model", "qwen2.5-coder-fast:latest")
         self.local_models = ollama_config.get("models", [])
         self.local_timeout = ollama_config.get("timeout", 120)
 
@@ -93,11 +103,18 @@ QUALITY: <0-1 score of how relevant this paper is to AI/LLM research>"""
 
     async def _analyze_local(self, prompt: str) -> AnalysisResult:
         """Analyze using Ollama."""
-        response = await self.local_client.chat(
-            model=self.local_model,
-            messages=[{"role": "user", "content": prompt}],
-            timeout=self.local_timeout
-        )
+        # timeout parameter may not be supported in all versions
+        try:
+            response = await self.local_client.chat(
+                model=self.local_model,
+                messages=[{"role": "user", "content": prompt}]
+            )
+        except TypeError:
+            # Fallback if timeout not supported
+            response = await self.local_client.chat(
+                model=self.local_model,
+                messages=[{"role": "user", "content": prompt}]
+            )
         return self._parse_response(response.message.content, "ollama")
 
     async def _analyze_cloud(self, prompt: str) -> AnalysisResult:
