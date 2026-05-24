@@ -406,7 +406,12 @@ def changes_approve(change_id: int):
 
     # Actually apply the change
     from observatory.feedback.optimizer import SuggestedChange
-    optimizer = SelfImprovementOptimizer(db, get_llm(), load_config().__dict__)
+    config = load_config()
+    config_dict = {
+        "self_improvement": config.self_improvement.model_dump(),
+        "llm": config.llm.model_dump()
+    }
+    optimizer = SelfImprovementOptimizer(db, get_llm(), config_dict)
     optimizer.apply_approved_change(SuggestedChange(
         change_type=entry.change_type,
         value=entry.new_value,
