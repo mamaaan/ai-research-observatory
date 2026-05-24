@@ -213,22 +213,82 @@ def show(paper_id: int):
         console.print(f"[red]Paper {paper_id} not found[/red]")
         sys.exit(1)
 
-    console.print(f"\n[bold cyan]{paper.title}[/bold cyan]\n")
-    console.print(f"[dim]ID: {paper.id} | Rating: {paper.rating:.1f}★ | Status: {paper.status}[/dim]")
+    # Generated title
+    if paper.generated_title:
+        console.print(f"\n[bold cyan]{paper.generated_title}[/bold cyan]\n")
+    else:
+        console.print(f"\n[bold cyan]{paper.title}[/bold cyan]\n")
+
+    console.print(f"[dim]ID: {paper.id} | Usefulness: {paper.usefulness_score:.0%} | Rating: {paper.rating:.1f}★ | Domain: {paper.application_domain or 'N/A'}[/dim]")
     console.print(f"[dim]URL: {paper.url}[/dim]\n")
+
+    # LLM-generated summary
+    if paper.summary:
+        console.print(f"[green]Summary:[/green]")
+        console.print(f"  {paper.summary}")
+        console.print()
 
     if paper.authors:
         console.print(f"[yellow]Authors:[/yellow] {paper.authors}\n")
 
     if paper.abstract:
-        console.print(f"[yellow]Abstract:[/yellow]")
+        console.print(f"[yellow]Original Abstract:[/yellow]")
         console.print(f"  {paper.abstract[:500]}...")
         console.print()
 
     if paper.notes:
-        console.print(f"[green]Your notes:[/green] {paper.notes}")
+        console.print(f"[blue]Your notes:[/blue] {paper.notes}")
+
+    console.print(f"\n[bold]→ Rate:[/bold] research-observatory rate {paper_id} 5 --notes 'relevance to my work' --status learn")
+    console.print(f"[bold]→ Show more like this:[/bold] research-observatory query \"{paper.application_domain or 'AI'[:20]}\"")
 
     console.print(f"\n[dim]To rate: research-observatory rate {paper_id} 5 --notes 'key for my research' --status learn[/dim]")
+
+
+@cli.command()
+@click.argument("paper_id", type=int, required=False)
+@click.option("--all", "summarize_all", is_flag=True, help="Generate summaries for all papers")
+def summarize(paper_id: Optional[int], summarize_all: bool):
+    """Generate LLM titles and summaries for papers."""
+    import asyncio
+    from observatory.analyzers.llm_analyzer import LLMAnalyzer
+
+    db = get_db()
+    llm = get_llm()
+
+    async def generate():
+        if summarize_all:
+            papers = db.get_papers(limit=100)
+            console.print(f"[bold]Generating summaries for {len(papers)} papers...[/bold]")
+        elif paper_id:
+            papers = db.get_papers(limit=1000)
+            papers = [p for p in papers if p.id == paper_id]
+        else:
+            console.print("[red]Specify paper ID or use --all[/red]")
+            return
+
+        for p in papers:
+            if p.summary and p.generated_title:
+                continue
+
+            console.print(f"\n[cyan]Processing:[/cyan] {p.title[:50]}...")
+
+            try:
+                result = await llm.analyze_paper(p.title, p.abstract or "")
+
+                db.update_paper_enhanced(
+                    p.id,
+                    generated_title=result.summary.split('.')[0] if result.summary else p.title,
+                    summary=f"[{result.relevance_tags[0] if result.relevance_tags else 'General'}] {result.summary}",
+                    usefulness_score=result.quality_score,
+                    application_domain=result.relevance_tags[0] if result.relevance_tags else "General"
+                )
+                console.print(f"  [green]✓[/green] {result.relevance_tags[:3]}")
+            except Exception as e:
+                console.print(f"  [red]Error:[/red] {e}")
+
+    asyncio.run(generate())
+    console.print("\n[bold green]Done![/bold green]")
 
 
 @cli.command()
@@ -490,6 +550,52 @@ def config_update(action: str, add_val: Optional[str], remove_val: Optional[str]
     """Manually update sources or keywords (creates audit entry for tracking)."""
     console.print("[yellow]Manual config updates should be done directly in configs/user.yaml[/yellow]")
     console.print("[dim]This command logs a manual override for audit purposes[/dim]")
+
+
+@cli.command()
+@click.option("--days", default=30, help="How many days back to include")
+def innovations(days: int):
+    """Show innovations summary by domain."""
+    db = get_db()
+
+    # Get papers from last N days
+    papers = db.get_papers(limit=200)
+
+    # Group by domain
+    domains = {}
+    for p in papers:
+        domain = p.application_domain or "General"
+        if domain not in domains:
+            domains[domain] = []
+        domains[domain].append(p)
+
+    console.print(f"\n[bold cyan]📊 AI Innovations Summary (last {days} days)[/bold cyan]\n")
+
+    for domain, domain_papers in sorted(domains.items(), key=lambda x: -len(x[1])):
+        if not domain_papers:
+            continue
+
+        console.print(f"[bold yellow]## {domain} ({len(domain_papers)} papers)[/bold yellow]\n")
+
+        # Sort by usefulness score
+        sorted_papers = sorted(domain_papers, key=lambda x: -x.usefulness_score)[:5]
+
+        for p in sorted_papers:
+            score = p.usefulness_score
+            stars = "★" * int(score * 5) if score > 0 else ""
+
+            title = p.generated_title or p.title
+            title = title[:60] + "..." if len(title) > 60 else title
+
+            console.print(f"  • {title} {stars}")
+            if p.summary:
+                # Clean up summary format
+                summary = p.summary.replace("[{}] ".format(domain), "")
+                console.print(f"    {summary[:100]}...")
+            console.print(f"    [link={p.id}]research-observatory show {p.id}[/link] | rate: research-observatory rate {p.id} 5")
+            console.print()
+
+    console.print("[dim]Click links or use ID to view full details and rate[/dim]")
 
 
 def main():

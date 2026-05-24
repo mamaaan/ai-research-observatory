@@ -111,6 +111,7 @@ class Paper:
     id: Optional[int] = None
     external_id: Optional[str] = None
     title: str = ""
+    generated_title: Optional[str] = None
     authors: Optional[str] = None
     abstract: Optional[str] = None
     url: str = ""
@@ -121,6 +122,8 @@ class Paper:
     status: str = "new"
     notes: Optional[str] = None
     summary: Optional[str] = None
+    usefulness_score: float = 0.0
+    application_domain: Optional[str] = None
     relevance_tags: Optional[str] = None
 
 
@@ -285,15 +288,29 @@ class Database:
         """Add a new paper."""
         with self._conn() as conn:
             cursor = conn.execute(
-                """INSERT INTO papers (external_id, title, authors, abstract, url, source_id,
-                   published_date, rating, status, notes, summary, relevance_tags)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (paper.external_id, paper.title, paper.authors, paper.abstract, paper.url,
+                """INSERT INTO papers (external_id, title, generated_title, authors, abstract, url, source_id,
+                   published_date, rating, status, notes, summary, usefulness_score, application_domain, relevance_tags)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (paper.external_id, paper.title, paper.generated_title, paper.authors, paper.abstract, paper.url,
                  paper.source_id, paper.published_date, paper.rating, paper.status,
-                 paper.notes, paper.summary, paper.relevance_tags)
+                 paper.notes, paper.summary, paper.usefulness_score, paper.application_domain, paper.relevance_tags)
             )
             conn.commit()
             return cursor.lastrowid
+
+    def update_paper_enhanced(self, paper_id: int, generated_title: str = None, summary: str = None,
+                               usefulness_score: float = None, application_domain: str = None) -> None:
+        """Update LLM-generated fields for a paper."""
+        with self._conn() as conn:
+            if generated_title:
+                conn.execute("UPDATE papers SET generated_title = ? WHERE id = ?", (generated_title, paper_id))
+            if summary:
+                conn.execute("UPDATE papers SET summary = ? WHERE id = ?", (summary, paper_id))
+            if usefulness_score is not None:
+                conn.execute("UPDATE papers SET usefulness_score = ? WHERE id = ?", (usefulness_score, paper_id))
+            if application_domain:
+                conn.execute("UPDATE papers SET application_domain = ? WHERE id = ?", (application_domain, paper_id))
+            conn.commit()
 
     def get_paper_by_url(self, url: str) -> Optional[Paper]:
         """Get paper by URL (for dedup)."""
@@ -324,6 +341,7 @@ class Database:
             id=row["id"],
             external_id=row["external_id"],
             title=row["title"],
+            generated_title=row["generated_title"],
             authors=row["authors"],
             abstract=row["abstract"],
             url=row["url"],
@@ -334,6 +352,8 @@ class Database:
             status=row["status"],
             notes=row["notes"],
             summary=row["summary"],
+            usefulness_score=row["usefulness_score"] if "usefulness_score" in row.keys() else 0.0,
+            application_domain=row["application_domain"] if "application_domain" in row.keys() else None,
             relevance_tags=row["relevance_tags"]
         )
 

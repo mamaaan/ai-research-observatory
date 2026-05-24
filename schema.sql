@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS papers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     external_id TEXT, -- arxiv ID, github SHA, etc
     title TEXT NOT NULL,
+    generated_title TEXT, -- LLM-generated descriptive title
     authors TEXT,
     abstract TEXT,
     url TEXT NOT NULL UNIQUE,
@@ -42,7 +43,9 @@ CREATE TABLE IF NOT EXISTS papers (
     rating REAL DEFAULT 0.0,
     status TEXT DEFAULT 'new', -- new, read, learning, implementing, tracking, ignored
     notes TEXT,
-    summary TEXT, -- LLM-generated summary
+    summary TEXT, -- LLM-generated concise summary
+    usefulness_score REAL DEFAULT 0.0, -- 0-1 how useful/promising
+    application_domain TEXT, -- primary application domain
     relevance_tags TEXT, -- comma-separated tags from LLM
     FOREIGN KEY (source_id) REFERENCES sources(id)
 );
