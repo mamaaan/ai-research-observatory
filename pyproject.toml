@@ -1,0 +1,32 @@
+[project]
+name = "ai-research-observatory"
+version = "0.1.0"
+description = "Self-improving AI/LLM/Agents research observatory with autonomous keyword/source discovery"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "click>=8.1.7",
+    "pyyaml>=6.0.1",
+    "sqlalchemy>=2.0.25",
+    "chromadb>=0.4.24",
+    "pydantic>=2.5.3",
+    "httpx>=0.26.0",
+    "feedparser>=6.0.10",
+    "arxiv>=2.1.0",
+    "beautifulsoup4>=4.12.0",
+    "tiktoken>=0.5.2",
+    "tabulate>=0.9.0",
+    "rich>=13.7.0",
+    "anthropic>=0.25.0",
+    "ollama>=0.1.40",
+]
+
+[project.scripts]
+research-observatory = "observatory.cli:main"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

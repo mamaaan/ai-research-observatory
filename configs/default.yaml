@@ -1,0 +1,219 @@
+# Default configuration for AI Research Observatory
+# User overrides should go in user.yaml
+
+# Data sources with rationale
+sources:
+  - url: "http://export.arxiv.org/api/query?search_query=cat:cs.AI&sortBy=submittedDate&sortOrder=descending&max_results=50"
+    name: "arXiv cs.AI"
+    source_type: "arxiv"
+    category: "cs.AI"
+    reason: "Primary source for peer-reviewed AI research"
+    active: true
+
+  - url: "http://export.arxiv.org/api/query?search_query=cat:cs.LG&sortBy=submittedDate&sortOrder=descending&max_results=50"
+    name: "arXiv cs.LG"
+    source_type: "arxiv"
+    category: "cs.LG"
+    reason: "Machine learning research papers"
+    active: true
+
+  - url: "http://export.arxiv.org/api/query?search_query=cat:q-fin.PR&sortBy=submittedDate&sortOrder=descending&max_results=30"
+    name: "arXiv q-fin.PR"
+    source_type: "arxiv"
+    category: "q-fin.PR"
+    reason: "Quantitative finance research"
+    active: true
+
+  - url: "http://export.arxiv.org/api/query?search_query=cat:stat.ML&sortBy=submittedDate&sortOrder=descending&max_results=30"
+    name: "arXiv stat.ML"
+    source_type: "arxiv"
+    category: "stat.ML"
+    reason: "Statistical machine learning"
+    active: true
+
+  - url: "https://api.github.com/search/repositories?q=llm+agents+language:python&sort=stars&order=desc"
+    name: "GitHub Trending AI"
+    source_type: "github"
+    reason: "Open source AI/agent tooling trends"
+    active: true
+
+  - url: "https://huggingface.co/papers"
+    name: "Hugging Face Papers"
+    source_type: "huggingface"
+    reason: "Latest model papers and empirics"
+    active: true
+
+  - url: "https://www.reddit.com/r/MachineLearning/.rss"
+    name: "Reddit MachineLearning"
+    source_type: "reddit"
+    reason: "ML community discussions"
+    active: true
+
+  - url: "https://the-diff.ai/feed"
+    name: "The Diff"
+    source_type: "substack"
+    reason: "AI research deep dives"
+    active: true
+
+  - url: "https://bakztfuture.substack.com/feed"
+    name: "Bakzt Future"
+    source_type: "substack"
+    reason: "AI/finance analysis"
+    active: true
+
+  # Additional web/RSS sources
+  - url: "https://lastweekinai.subsurface.io/feed"
+    name: "Last Week in AI"
+    source_type: "rss"
+    reason: "Comprehensive AI weekly newsletter"
+    active: true
+
+  - url: "https://importai.substack.com/feed"
+    name: "Import AI"
+    source_type: "rss"
+    reason: "AI news with technical depth"
+    active: true
+
+  - url: "https://interconnects.ai/feed"
+    name: "Interconnects"
+    source_type: "rss"
+    reason: "AI policy and research analysis"
+    active: true
+
+  - url: "https://www.anthropic.com/feed"
+    name: "Anthropic Blog"
+    source_type: "rss"
+    reason: "Direct from Anthropic"
+    active: true
+keywords:
+  - term: "LLM agents"
+    domain: "ai"
+    reason: "Core research area"
+    active: true
+
+  - term: "autonomous agents"
+    domain: "ai"
+    reason: "Agent systems research"
+    active: true
+
+  - term: "tool use"
+    domain: "ai"
+    reason: "LLM tool augmentation"
+    active: true
+
+  - term: "function calling"
+    domain: "ai"
+    reason: "LLM API integration"
+    active: true
+
+  - term: "RAG"
+    domain: "ai"
+    reason: "Retrieval augmentation"
+    active: true
+
+  - term: "retrieval augmented generation"
+    domain: "ai"
+    reason: "Knowledge retrieval"
+    active: true
+
+  - term: "quantitative finance"
+    domain: "finance"
+    reason: "Finance ML primary term"
+    active: true
+
+  - term: "DeFi"
+    domain: "finance"
+    reason: "Decentralized finance"
+    active: true
+
+  - term: "blockchain machine learning"
+    domain: "finance"
+    reason: "On-chain ML"
+    active: true
+
+  - term: "model distillation"
+    domain: "ai"
+    reason: "Efficient models"
+    active: true
+
+  - term: "quantization"
+    domain: "ai"
+    reason: "Model efficiency"
+    active: true
+
+  - term: "multi-modal"
+    domain: "ai"
+    reason: "Vision-language models"
+    active: true
+
+  - term: "vision language"
+    domain: "ai"
+    reason: "VLM research"
+    active: true
+
+  - term: "embodied AI"
+    domain: "ai"
+    reason: "Robotics + AI"
+    active: true
+
+  - term: "test-time scaling"
+    domain: "ai"
+    reason: "Emerging paradigm"
+    active: true
+
+# LLM Configuration
+llm:
+  # Primary: local Ollama
+  provider: "ollama"
+  ollama:
+    base_url: "http://localhost:11434"
+    default_model: "qwen2.5:14b"
+    models:
+      - "qwen2.5:14b"
+      - "mistral:7b"
+      - "llama3.3:70b-instruct-q4_K_M"
+    timeout: 120
+
+  # Fallback: Claude API
+  claude:
+    enabled: true
+    # Defaults to ANTHROPIC_API_KEY env var
+    model: "claude-sonnet-4-20250514"
+
+  # Quality comparison settings
+  quality_comparison:
+    enabled: true
+    threshold: 0.30  # 30% improvement triggers notification
+    auto_approve_above: 0.80  # Auto-approve if >80% confident
+
+# Storage
+storage:
+  database_path: "~/Library/Application Support/ai-research-observatory/observatory.db"
+  vector_store_path: "~/Library/Application Support/ai-research-observatory/chroma"
+  chroma_collection: "research_papers"
+
+# Search settings
+search:
+  default_depth: "medium"  # shallow, medium, deep
+  depth_limits:
+    shallow: 10   # papers per keyword
+    medium: 30
+    deep: 100
+  rate_limit_seconds: 3
+
+# Self-improvement settings
+self_improvement:
+  # Auto-extract keywords from papers rated >= this
+  keyword_extraction_threshold: 4.0
+  # Minimum confidence to suggest keyword
+  min_keyword_confidence: 0.7
+  # Auto-add sources from high-rated paper references
+  auto_source_discover: true
+  # Pending changes require approval
+  require_approval: true
+
+# CLI display
+display:
+  max_results: 20
+  table_style: "rounded"
+  show_timestamps: true
