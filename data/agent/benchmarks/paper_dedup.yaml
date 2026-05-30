@@ -1,0 +1,17 @@
+name: paper_dedup
+task_type: function
+budget_seconds: 30
+prompt: |
+  Write a Python function `dedup_by_url(papers: list) -> list` that returns
+  a list with duplicate entries removed, where duplicates are detected by
+  the `.url` attribute. Preserve first-seen order. Output ONLY the function.
+test: |
+  ns = {}
+  exec(code, ns)
+  fn = ns["dedup_by_url"]
+  class P:
+      def __init__(self, u): self.url = u
+  a, b, c = P("x"), P("y"), P("x")
+  out = fn([a, b, c])
+  assert len(out) == 2
+  assert out[0] is a and out[1] is b

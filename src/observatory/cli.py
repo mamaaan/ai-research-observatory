@@ -603,6 +603,115 @@ def innovations(days: int):
     console.print("[dim]Click links or use ID to view full details and rate[/dim]")
 
 
+# ---------- Self-improvement loop commands ----------
+
+@cli.command()
+@click.option("--latency-weight", type=float, default=0.3)
+def bench(latency_weight: float):
+    """Run the benchmark suite once and print the score."""
+    from observatory.agents.benchmark import run_benchmark
+    from observatory.agents.model_router import load_routing, pick_model
+    from observatory.agents.skill_library import render_skills_as_system_prompt
+    from observatory.agents.metrics import persist_run, score_summary
+
+    db = get_db()
+    llm = get_llm()
+    routing = load_routing()
+    system_prompt = render_skills_as_system_prompt()
+
+    def llm_call(prompt, model=None, system=None):
+        return llm.complete(prompt, model=model, system=system or system_prompt)
+
+    def picker(task):
+        return pick_model(task, routing)
+
+    console.print("[bold cyan]Running benchmark suite...[/bold cyan]")
+    run_id = db.start_improvement_run(change_type="bench_only", trigger_paper_id=None)
+    bench_run = run_benchmark(llm_call, default_model=routing.get("default"),
+                                model_for_task=picker, system_prompt=system_prompt)
+    persist_run(db, run_id, bench_run)
+    db.complete_improvement_run(run_id, bench_run.score(), bench_run.score(),
+                                 accepted=False, notes="bench_only")
+    console.print(f"[green]{score_summary(bench_run)}[/green]")
+    for r in bench_run.results:
+        icon = "✅" if r.success else "❌"
+        console.print(f"  {icon} {r.name:30s} {r.latency_ms:5d}ms  {r.model}")
+
+
+@cli.command()
+@click.option("--max-cycles", default=1, help="Number of improvement cycles to run")
+@click.option("--paper-id", type=int, help="Pin to a specific paper")
+def improve(max_cycles: int, paper_id: Optional[int]):
+    """Run the self-improvement loop."""
+    from observatory.agents.improver import run_improvement_cycle
+    from observatory.agents.escalation import EscalationState
+
+    db = get_db()
+    llm = get_llm()
+    state = EscalationState()
+
+    for cycle in range(max_cycles):
+        console.print(f"\n[bold cyan]Cycle {cycle + 1}/{max_cycles}[/bold cyan]")
+        result = run_improvement_cycle(db, llm, paper_id=paper_id, escalation_state=state)
+        if "error" in result:
+            console.print(f"[red]Stopped: {result['error']}[/red]")
+            break
+
+
+@cli.group()
+def models():
+    """Manage local Ollama models."""
+    pass
+
+
+@models.command("discover")
+@click.option("--limit", default=20)
+def models_discover(limit: int):
+    """Scan high-relevance papers and stage model pull recommendations."""
+    from observatory.agents.model_discovery import discover_from_recent_papers
+
+    db = get_db()
+    llm = get_llm()
+
+    def llm_call(prompt, json_mode=False, system=None, model=None):
+        return llm.complete(prompt, model=model, json_mode=json_mode, system=system)
+
+    proposals = discover_from_recent_papers(db, llm_call, limit=limit, verbose=True)
+    console.print(f"[green]{proposals} model recommendations staged[/green]")
+
+
+@models.command("pending")
+def models_pending():
+    """List pending model recommendations."""
+    from observatory.agents.model_discovery import list_pending
+    db = get_db()
+    rows = list_pending(db)
+    if not rows:
+        console.print("[dim]No pending recommendations[/dim]")
+        return
+    for r in rows:
+        console.print(f"  [yellow]#{r['id']}[/yellow] {r['model_tag']:30s} "
+                      f"({r['confidence']:.0%}) {r['llm_rationale'][:60]}")
+
+
+@models.command("pull")
+@click.argument("audit_id", type=int)
+def models_pull(audit_id: int):
+    """Approve and pull a recommended model."""
+    from observatory.agents.model_discovery import pull_model
+    db = get_db()
+    pull_model(db, audit_id, verbose=True)
+
+
+@models.command("prune")
+def models_prune():
+    """Show least-used installed models for potential removal."""
+    from observatory.agents.model_discovery import least_used_installed
+    db = get_db()
+    for row in least_used_installed(db):
+        console.print(f"  {row['uses']:4d} runs  {row['model']}")
+
+
 def main():
     """Entry point."""
     cli()

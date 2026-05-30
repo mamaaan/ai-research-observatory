@@ -203,3 +203,58 @@ QUALITY: <0-1 score of how relevant this paper is to AI/LLM research>"""
             return True  # Will fail gracefully on actual use if not available
         except Exception:
             return False
+
+    def complete(self, prompt: str, model: Optional[str] = None,
+                 json_mode: bool = False, system: Optional[str] = None,
+                 use_cloud: bool = False) -> str:
+        """Generic synchronous text completion. Local Ollama by default."""
+        if use_cloud and self.claude_enabled:
+            return self._complete_cloud(prompt, system=system)
+        return self._complete_local(prompt, model=model, json_mode=json_mode, system=system)
+
+    def _complete_local(self, prompt: str, model: Optional[str] = None,
+                         json_mode: bool = False, system: Optional[str] = None) -> str:
+        """Synchronous Ollama call via /api/generate."""
+        ollama_url = self.config.get("ollama", {}).get("base_url") \
+            or self.config.get("ollama_base_url", "http://localhost:11434")
+        target_model = model or self.local_model
+        payload = {
+            "model": target_model,
+            "prompt": prompt,
+            "stream": False,
+            "options": {"temperature": 0.2},
+        }
+        if system:
+            payload["system"] = system
+        if json_mode:
+            payload["format"] = "json"
+
+        response = httpx.post(
+            f"{ollama_url}/api/generate",
+            json=payload,
+            timeout=self.local_timeout,
+        )
+        response.raise_for_status()
+        return response.json().get("response", "")
+
+    def _complete_cloud(self, prompt: str, system: Optional[str] = None) -> str:
+        """Synchronous Claude call. Uses prompt caching for system message."""
+        if not self.claude_enabled:
+            raise RuntimeError("Claude not configured (set ANTHROPIC_API_KEY)")
+
+        messages = [{"role": "user", "content": prompt}]
+        kwargs = {
+            "model": self.claude_model,
+            "max_tokens": 4096,
+            "messages": messages,
+        }
+        if system:
+            # Anthropic API: system as cache-control block
+            kwargs["system"] = [{
+                "type": "text",
+                "text": system,
+                "cache_control": {"type": "ephemeral"}
+            }]
+
+        response = self.claude_client.messages.create(**kwargs)
+        return response.content[0].text

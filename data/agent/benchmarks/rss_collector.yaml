@@ -1,0 +1,14 @@
+name: rss_collector
+task_type: collector
+budget_seconds: 60
+prompt: |
+  Write a Python function `collect_rss(url: str, limit: int = 20) -> list[dict]`
+  that uses `feedparser` to fetch an RSS feed and returns a list of dicts with
+  keys: `title`, `url`, `published`, `summary`. Skip entries missing a title.
+  Output ONLY the function.
+test: |
+  import ast
+  assert "feedparser" in code
+  assert "title" in code
+  assert "url" in code or "link" in code
+  ast.parse(code)

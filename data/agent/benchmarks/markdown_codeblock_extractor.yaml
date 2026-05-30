@@ -1,0 +1,15 @@
+name: markdown_codeblock_extractor
+task_type: function
+budget_seconds: 45
+prompt: |
+  Write a Python function `extract_code_blocks(text: str) -> list[str]` that
+  returns the contents of all triple-backtick code blocks in the given text.
+  Strip the language identifier line. Output ONLY the function, no fences.
+test: |
+  import ast
+  ns = {}
+  exec(code, ns)
+  fn = ns["extract_code_blocks"]
+  assert fn("no blocks here") == []
+  assert fn("```python\nprint(1)\n```") == ["print(1)"]
+  assert len(fn("```\na\n```\n```\nb\n```")) == 2

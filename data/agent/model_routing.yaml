@@ -1,0 +1,13 @@
+default: qwen2.5-coder-fast:latest
+by_task_type: {}
+candidates:
+- qwen2.5-coder-fast:latest
+- qwen2.5-coder-fast2:latest
+- qwen2.5-coder:14b
+- devstral-fast:latest
+- devstral:24b
+- qwq:32b
+- qwen3-coder-fast:latest
+- qwen3-coder-next:latest
+- glm-4.7-flash:latest
+- qwen2.5:latest

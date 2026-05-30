@@ -1,0 +1,15 @@
+name: streamlit_metric
+task_type: ui
+budget_seconds: 45
+prompt: |
+  Write a single Python file that, when run with `streamlit run`, renders a
+  page titled "Stats". The page reads an integer from environment variable
+  `COUNT` (default 0) and shows it via `st.metric("Papers", count)`.
+  Output ONLY the file content, no fences.
+test: |
+  import ast
+  assert "import streamlit" in code or "from streamlit" in code
+  assert "st.metric" in code
+  assert '"Stats"' in code or "'Stats'" in code
+  assert "COUNT" in code
+  ast.parse(code)

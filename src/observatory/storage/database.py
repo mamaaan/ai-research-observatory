@@ -125,6 +125,16 @@ class Paper:
     usefulness_score: float = 0.0
     application_domain: Optional[str] = None
     relevance_tags: Optional[str] = None
+    # HuggingFace specific
+    hf_upvotes: int = 0
+    github_repo: Optional[str] = None
+    project_page: Optional[str] = None
+    organization: Optional[str] = None
+    has_code: int = 0
+    # Knowledge base enrichment
+    technique_summary: Optional[str] = None
+    adoption_path: Optional[str] = None
+    agent_relevance_score: float = 0.0
 
 
 @dataclass
@@ -164,6 +174,8 @@ class Database:
 
     def _init_schema(self) -> None:
         """Initialize database schema from schema.sql."""
+        # First run migrations
+        self._migrate_schema()
         # Find schema relative to source file, not database location
         schema_path = Path(__file__).parent.parent.parent.parent / "schema.sql"
         if not schema_path.exists():
@@ -208,6 +220,47 @@ class Database:
             yield conn
         finally:
             conn.close()
+
+    def _migrate_schema(self) -> None:
+        """Add new columns to existing databases without breaking them."""
+        migrations = [
+            "ALTER TABLE papers ADD COLUMN usefulness_score REAL DEFAULT 0.0",
+            "ALTER TABLE papers ADD COLUMN application_domain TEXT",
+            "ALTER TABLE papers ADD COLUMN generated_title TEXT",
+            "ALTER TABLE papers ADD COLUMN hf_upvotes INTEGER DEFAULT 0",
+            "ALTER TABLE papers ADD COLUMN github_repo TEXT",
+            "ALTER TABLE papers ADD COLUMN project_page TEXT",
+            "ALTER TABLE papers ADD COLUMN organization TEXT",
+            "ALTER TABLE papers ADD COLUMN has_code INTEGER DEFAULT 0",
+            "ALTER TABLE papers ADD COLUMN technique_summary TEXT",
+            "ALTER TABLE papers ADD COLUMN adoption_path TEXT",
+            "ALTER TABLE papers ADD COLUMN agent_relevance_score REAL DEFAULT 0.0",
+        ]
+        if not self.db_path.exists():
+            return
+        conn = sqlite3.connect(str(self.db_path))
+        try:
+            for sql in migrations:
+                try:
+                    conn.execute(sql)
+                except sqlite3.OperationalError:
+                    pass  # column already exists
+            conn.commit()
+        finally:
+            conn.close()
+
+    def add_or_update_source(self, url: str, name: str, source_type: str, reason: str = "") -> int:
+        """Get existing source or create new one."""
+        with self._conn() as conn:
+            row = conn.execute("SELECT id FROM sources WHERE url = ?", (url,)).fetchone()
+            if row:
+                return row["id"]
+            cursor = conn.execute(
+                "INSERT INTO sources (url, name, source_type, added_reason) VALUES (?, ?, ?, ?)",
+                (url, name, source_type, reason)
+            )
+            conn.commit()
+            return cursor.lastrowid
 
     # Source operations
     def add_source(self, source: Source) -> int:
@@ -289,17 +342,22 @@ class Database:
         with self._conn() as conn:
             cursor = conn.execute(
                 """INSERT INTO papers (external_id, title, generated_title, authors, abstract, url, source_id,
-                   published_date, rating, status, notes, summary, usefulness_score, application_domain, relevance_tags)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   published_date, rating, status, notes, summary, usefulness_score, application_domain, relevance_tags,
+                   hf_upvotes, github_repo, project_page, organization, has_code, technique_summary, adoption_path, agent_relevance_score)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (paper.external_id, paper.title, paper.generated_title, paper.authors, paper.abstract, paper.url,
                  paper.source_id, paper.published_date, paper.rating, paper.status,
-                 paper.notes, paper.summary, paper.usefulness_score, paper.application_domain, paper.relevance_tags)
+                 paper.notes, paper.summary, paper.usefulness_score, paper.application_domain, paper.relevance_tags,
+                 paper.hf_upvotes, paper.github_repo, paper.project_page, paper.organization, paper.has_code,
+                 paper.technique_summary, paper.adoption_path, paper.agent_relevance_score)
             )
             conn.commit()
             return cursor.lastrowid
 
     def update_paper_enhanced(self, paper_id: int, generated_title: str = None, summary: str = None,
-                               usefulness_score: float = None, application_domain: str = None) -> None:
+                               usefulness_score: float = None, application_domain: str = None,
+                               technique_summary: str = None, adoption_path: str = None,
+                               agent_relevance_score: float = None) -> None:
         """Update LLM-generated fields for a paper."""
         with self._conn() as conn:
             if generated_title:
@@ -310,6 +368,12 @@ class Database:
                 conn.execute("UPDATE papers SET usefulness_score = ? WHERE id = ?", (usefulness_score, paper_id))
             if application_domain:
                 conn.execute("UPDATE papers SET application_domain = ? WHERE id = ?", (application_domain, paper_id))
+            if technique_summary:
+                conn.execute("UPDATE papers SET technique_summary = ? WHERE id = ?", (technique_summary, paper_id))
+            if adoption_path:
+                conn.execute("UPDATE papers SET adoption_path = ? WHERE id = ?", (adoption_path, paper_id))
+            if agent_relevance_score is not None:
+                conn.execute("UPDATE papers SET agent_relevance_score = ? WHERE id = ?", (agent_relevance_score, paper_id))
             conn.commit()
 
     def get_paper_by_url(self, url: str) -> Optional[Paper]:
@@ -319,8 +383,11 @@ class Database:
             return self._row_to_paper(row) if row else None
 
     def get_papers(self, limit: int = 50, status: Optional[str] = None,
-                   min_rating: float = 0.0) -> list[Paper]:
+                   min_rating: float = 0.0, order_by: str = "published_date") -> list[Paper]:
         """Get papers with optional filtering."""
+        allowed_order = {"published_date", "hf_upvotes", "agent_relevance_score", "rating", "created_at"}
+        if order_by not in allowed_order:
+            order_by = "published_date"
         query = "SELECT * FROM papers WHERE 1=1"
         params = []
         if status:
@@ -329,7 +396,7 @@ class Database:
         if min_rating > 0:
             query += " AND rating >= ?"
             params.append(min_rating)
-        query += " ORDER BY published_date DESC LIMIT ?"
+        query += f" ORDER BY {order_by} DESC LIMIT ?"
         params.append(limit)
 
         with self._conn() as conn:
@@ -337,6 +404,9 @@ class Database:
             return [self._row_to_paper(row) for row in rows]
 
     def _row_to_paper(self, row: sqlite3.Row) -> Paper:
+        keys = row.keys()
+        def col(name, default=None):
+            return row[name] if name in keys else default
         return Paper(
             id=row["id"],
             external_id=row["external_id"],
@@ -352,9 +422,17 @@ class Database:
             status=row["status"],
             notes=row["notes"],
             summary=row["summary"],
-            usefulness_score=row["usefulness_score"] if "usefulness_score" in row.keys() else 0.0,
-            application_domain=row["application_domain"] if "application_domain" in row.keys() else None,
-            relevance_tags=row["relevance_tags"]
+            usefulness_score=col("usefulness_score", 0.0),
+            application_domain=col("application_domain"),
+            relevance_tags=col("relevance_tags"),
+            hf_upvotes=col("hf_upvotes", 0) or 0,
+            github_repo=col("github_repo"),
+            project_page=col("project_page"),
+            organization=col("organization"),
+            has_code=col("has_code", 0) or 0,
+            technique_summary=col("technique_summary"),
+            adoption_path=col("adoption_path"),
+            agent_relevance_score=col("agent_relevance_score", 0.0) or 0.0,
         )
 
     def update_paper_rating(self, paper_id: int, rating: float, notes: Optional[str] = None) -> None:
@@ -445,6 +523,109 @@ class Database:
     def get_high_rated_papers(self, min_rating: float = 4.0) -> list[Paper]:
         """Get papers above rating threshold for self-improvement."""
         return self.get_papers(min_rating=min_rating)
+
+    # ---------- Improvement-loop operations ----------
+
+    def start_improvement_run(self, change_type: str, target_file: Optional[str] = None,
+                              trigger_paper_id: Optional[int] = None) -> int:
+        """Open a new improvement_runs row, return its id."""
+        with self._conn() as conn:
+            cursor = conn.execute(
+                """INSERT INTO improvement_runs (change_type, target_file, trigger_paper_id)
+                   VALUES (?, ?, ?)""",
+                (change_type, target_file, trigger_paper_id)
+            )
+            conn.commit()
+            return cursor.lastrowid
+
+    def complete_improvement_run(self, run_id: int, score_before: float, score_after: float,
+                                  accepted: bool, escalated: bool = False, notes: str = "") -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """UPDATE improvement_runs
+                   SET completed_at = CURRENT_TIMESTAMP,
+                       benchmark_score_before = ?,
+                       benchmark_score_after = ?,
+                       accepted = ?,
+                       escalated_to_claude = ?,
+                       notes = ?
+                   WHERE id = ?""",
+                (score_before, score_after, int(accepted), int(escalated), notes, run_id)
+            )
+            conn.commit()
+
+    def record_benchmark_result(self, run_id: int, task_name: str, success: bool,
+                                 latency_ms: int, model: str, task_type: Optional[str] = None,
+                                 tokens: int = 0, error: Optional[str] = None) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """INSERT INTO benchmark_results
+                   (run_id, task_name, task_type, success, latency_ms, tokens, model, error)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (run_id, task_name, task_type, int(success), latency_ms, tokens, model, error)
+            )
+            conn.commit()
+
+    def record_skill_version(self, artifact_kind: str, artifact_name: str, version_hash: str,
+                              content: str, parent_version_id: Optional[int] = None,
+                              trigger_paper_id: Optional[int] = None,
+                              benchmark_score: Optional[float] = None,
+                              accepted: bool = False, escalated: bool = False) -> int:
+        with self._conn() as conn:
+            cursor = conn.execute(
+                """INSERT INTO skill_versions
+                   (artifact_kind, artifact_name, version_hash, content,
+                    parent_version_id, trigger_paper_id, benchmark_score,
+                    accepted, escalated_to_claude)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (artifact_kind, artifact_name, version_hash, content,
+                 parent_version_id, trigger_paper_id, benchmark_score,
+                 int(accepted), int(escalated))
+            )
+            conn.commit()
+            return cursor.lastrowid
+
+    def skill_version_exists(self, artifact_name: str, version_hash: str) -> bool:
+        """Idempotency check - has this exact content already been seen?"""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT id FROM skill_versions WHERE artifact_name = ? AND version_hash = ?",
+                (artifact_name, version_hash)
+            ).fetchone()
+            return row is not None
+
+    def record_routing_change(self, task_type: str, old_model: Optional[str], new_model: str,
+                               rationale: str, score_delta: float = 0.0) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """INSERT INTO model_routing_history
+                   (task_type, old_model, new_model, rationale, benchmark_score_delta)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (task_type, old_model, new_model, rationale, score_delta)
+            )
+            conn.commit()
+
+    def get_recent_runs(self, limit: int = 50) -> list[dict]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM improvement_runs ORDER BY started_at DESC LIMIT ?",
+                (limit,)
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_model_stats(self) -> list[dict]:
+        """Per-(model, task_type) success rate + median latency."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                """SELECT model, task_type,
+                          COUNT(*) AS runs,
+                          AVG(success) AS success_rate,
+                          AVG(latency_ms) AS avg_latency_ms
+                   FROM benchmark_results
+                   WHERE model IS NOT NULL
+                   GROUP BY model, task_type"""
+            ).fetchall()
+            return [dict(r) for r in rows]
 
 
 def load_config(config_dir: Optional[Path] = None) -> ObservatoryConfig:

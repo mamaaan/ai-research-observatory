@@ -1,0 +1,19 @@
+name: cli_fetch_json
+task_type: cli
+budget_seconds: 60
+prompt: |
+  Write a single Python file using Click that defines a CLI command `fetch`
+  accepting --url and --output. It must GET the URL with httpx, parse the JSON
+  body, and write it pretty-printed to --output. Return non-zero exit code on
+  HTTP error. Print only the path on success.
+  Output ONLY the Python file content, no markdown fences.
+test: |
+  import re, ast
+  # Check structural correctness without running the network
+  assert "import click" in code or "from click" in code
+  assert "@click" in code
+  assert "httpx" in code or "requests" in code
+  assert ".json()" in code
+  assert "--url" in code and "--output" in code
+  # Validate it's syntactically valid Python
+  ast.parse(code)

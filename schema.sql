@@ -47,6 +47,16 @@ CREATE TABLE IF NOT EXISTS papers (
     usefulness_score REAL DEFAULT 0.0, -- 0-1 how useful/promising
     application_domain TEXT, -- primary application domain
     relevance_tags TEXT, -- comma-separated tags from LLM
+    -- HuggingFace specific
+    hf_upvotes INTEGER DEFAULT 0,
+    github_repo TEXT,
+    project_page TEXT,
+    organization TEXT,
+    has_code INTEGER DEFAULT 0, -- 1 if github_repo exists
+    -- Knowledge base enrichment
+    technique_summary TEXT, -- what technique/method this introduces
+    adoption_path TEXT, -- LLM-generated steps for an agent to adopt this
+    agent_relevance_score REAL DEFAULT 0.0, -- 0-1 relevance for agent self-improvement
     FOREIGN KEY (source_id) REFERENCES sources(id)
 );
 
@@ -101,8 +111,70 @@ CREATE TABLE IF NOT EXISTS quality_comparisons (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Improvement runs: each `improve` cycle creates one row
+CREATE TABLE IF NOT EXISTS improvement_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP,
+    benchmark_score_before REAL,
+    benchmark_score_after REAL,
+    accepted INTEGER DEFAULT 0,
+    change_type TEXT, -- skill_edit, tool_add, model_routing, model_discovery
+    target_file TEXT,
+    trigger_paper_id INTEGER,
+    escalated_to_claude INTEGER DEFAULT 0,
+    notes TEXT,
+    FOREIGN KEY (trigger_paper_id) REFERENCES papers(id)
+);
+
+-- Per-task results within a run
+CREATE TABLE IF NOT EXISTS benchmark_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL,
+    task_name TEXT NOT NULL,
+    task_type TEXT,
+    success INTEGER DEFAULT 0,
+    latency_ms INTEGER,
+    tokens INTEGER,
+    model TEXT,
+    error TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (run_id) REFERENCES improvement_runs(id)
+);
+
+-- Each accepted skill/tool version, hash-addressed
+CREATE TABLE IF NOT EXISTS skill_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    artifact_kind TEXT NOT NULL, -- skill, tool
+    artifact_name TEXT NOT NULL,
+    version_hash TEXT NOT NULL,
+    content TEXT NOT NULL,
+    parent_version_id INTEGER,
+    trigger_paper_id INTEGER,
+    benchmark_score REAL,
+    accepted INTEGER DEFAULT 0,
+    escalated_to_claude INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (parent_version_id) REFERENCES skill_versions(id),
+    FOREIGN KEY (trigger_paper_id) REFERENCES papers(id)
+);
+
+-- Model routing decisions over time
+CREATE TABLE IF NOT EXISTS model_routing_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_type TEXT NOT NULL,
+    old_model TEXT,
+    new_model TEXT NOT NULL,
+    rationale TEXT,
+    benchmark_score_delta REAL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_papers_source ON papers(source_id);
+CREATE INDEX IF NOT EXISTS idx_bench_run ON benchmark_results(run_id);
+CREATE INDEX IF NOT EXISTS idx_runs_started ON improvement_runs(started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_skill_versions_name ON skill_versions(artifact_name, accepted);
 CREATE INDEX IF NOT EXISTS idx_papers_rating ON papers(rating DESC);
 CREATE INDEX IF NOT EXISTS idx_papers_status ON papers(status);
 CREATE INDEX IF NOT EXISTS idx_keywords_active ON keywords(active, weight DESC);

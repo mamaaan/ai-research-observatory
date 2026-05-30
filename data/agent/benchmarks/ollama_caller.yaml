@@ -1,0 +1,16 @@
+name: ollama_caller
+task_type: api_client
+budget_seconds: 45
+prompt: |
+  Write a Python function `ollama_complete(prompt: str, model: str = "qwen2.5-coder-fast:latest",
+  retries: int = 3) -> str | None` that POSTs to http://localhost:11434/api/generate with
+  `{"model": model, "prompt": prompt, "stream": false}`. Retry on httpx errors with
+  exponential backoff. Return the `response` field on success, None after all retries fail.
+  Output ONLY the function, no fences.
+test: |
+  import ast
+  assert "11434" in code
+  assert "/api/generate" in code
+  assert "retries" in code
+  assert "None" in code  # null return path exists
+  ast.parse(code)
