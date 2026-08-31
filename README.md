@@ -45,16 +45,9 @@ pip install -e .
 uv pip install -e .
 ```
 
-### Via NixOS (if configured)
-Add to your `~/.config/nix/home/research-observatory.nix`:
-```nix
-{ ... }:
-{
-  programs.ai-research-observatory.enable = true;
-}
-```
-
-Then rebuild: `darwin-rebuild switch --flake ~/.config/nix#gougou-mbp`
+### Via Nix (not yet packaged)
+There is no home-manager module for this yet. Run it from source (above) or
+`uv tool install`.
 
 ## Configuration
 
@@ -205,3 +198,8 @@ This project is designed to be portable:
 - [ ] Substack collector
 - [ ] Periodic scan scheduling
 - [ ] Web UI dashboard
+
+---
+
+Part of [gougou's machine index](https://github.com/mamaaan/knowledge) (`~/Knowledge/README.md`).
+Related: [nix-config](https://github.com/mamaaan/nix-config)
